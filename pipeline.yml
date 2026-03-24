@@ -1,0 +1,59 @@
+name: Content Pipeline
+
+on:
+  schedule:
+    # Run every 3 hours
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (preview without publishing)"
+        type: boolean
+        default: false
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install Node.js (for MCP servers)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install MCP servers
+        run: |
+          npm install -g @iqai/mcp-telegram
+          npm install -g @anthropic/mcp-fetch
+
+      - name: Install dependencies
+        run: uv sync --no-dev
+
+      - name: Run pipeline
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            uv run python -m src.main --dry-run
+          else
+            uv run python -m src.main
+          fi
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+          LINKEDIN_PERSON_ID: ${{ secrets.LINKEDIN_PERSON_ID }}
+
+      - name: Upload pipeline database
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-db-${{ github.run_number }}
+          path: data/pipeline.db
+          retention-days: 30
+        if: always()
