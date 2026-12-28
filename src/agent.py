@@ -149,7 +149,8 @@ class PostForgeAgent:
             post = await self._telegram_gen.generate(article)
             pub_result = await self._telegram_pub.publish_with_retry(post.text)
             if pub_result.success:
-                await self._db.mark_published(article.url, "telegram", pub_result)
+                if not self._dry_run:
+                    await self._db.mark_published(article.url, "telegram", pub_result)
                 result.telegram_published += 1
             else:
                 result.errors.append(
@@ -167,7 +168,8 @@ class PostForgeAgent:
             post = await self._linkedin_gen.generate(article)
             pub_result = await self._linkedin_pub.publish_with_retry(post.text)
             if pub_result.success:
-                await self._db.mark_published(article.url, "linkedin", pub_result)
+                if not self._dry_run:
+                    await self._db.mark_published(article.url, "linkedin", pub_result)
                 result.linkedin_published += 1
             else:
                 result.errors.append(
