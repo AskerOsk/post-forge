@@ -80,6 +80,71 @@ class TestPostForgeAgent:
 
         await agent.close()
 
+    async def test_dry_run_does_not_mark_published(
+        self, tmp_path: Path
+    ) -> None:
+        settings = _make_settings(tmp_path)
+        agent = PostForgeAgent(settings=settings, dry_run=True)
+        await agent.initialize()
+
+        article = _make_article()
+        for parser in agent._parsers:
+            parser.fetch_articles = AsyncMock(return_value=[])
+        agent._parsers[0].fetch_articles = AsyncMock(return_value=[article])
+        agent._curator.evaluate = AsyncMock(
+            return_value=CurationDecision(
+                decision="publish_both", reason="Important"
+            )
+        )
+        agent._telegram_gen.generate = AsyncMock(
+            return_value=MagicMock(text="x" * 600)
+        )
+        agent._linkedin_gen.generate = AsyncMock(
+            return_value=MagicMock(text="x" * 1300)
+        )
+
+        result = await agent.run()
+
+        assert result.telegram_published == 1
+        assert result.linkedin_published == 1
+        assert not await agent._db.is_published(article.url)
+
+        await agent.close()
+
+    async def test_real_run_marks_published(self, tmp_path: Path) -> None:
+        settings = _make_settings(tmp_path)
+        agent = PostForgeAgent(settings=settings, dry_run=False)
+        await agent.initialize()
+
+        article = _make_article()
+        for parser in agent._parsers:
+            parser.fetch_articles = AsyncMock(return_value=[])
+        agent._parsers[0].fetch_articles = AsyncMock(return_value=[article])
+        agent._curator.evaluate = AsyncMock(
+            return_value=CurationDecision(
+                decision="publish_both", reason="Important"
+            )
+        )
+        agent._telegram_gen.generate = AsyncMock(
+            return_value=MagicMock(text="x" * 600)
+        )
+        agent._linkedin_gen.generate = AsyncMock(
+            return_value=MagicMock(text="x" * 1300)
+        )
+        agent._telegram_pub.publish = AsyncMock(
+            return_value=PublishResult(platform="telegram", success=True)
+        )
+        agent._linkedin_pub.publish = AsyncMock(
+            return_value=PublishResult(platform="linkedin", success=True)
+        )
+
+        await agent.run()
+
+        assert await agent._db.is_published_to(article.url, "telegram")
+        assert await agent._db.is_published_to(article.url, "linkedin")
+
+        await agent.close()
+
     async def test_parser_failure_continues(self, tmp_path: Path) -> None:
         settings = _make_settings(tmp_path)
         agent = PostForgeAgent(settings=settings, dry_run=True)

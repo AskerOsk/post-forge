@@ -14,7 +14,7 @@ from src.storage.models import Article
 
 logger = structlog.get_logger()
 
-MODEL = "claude-sonnet-4-6-20250514"
+MODEL = "claude-sonnet-4-6"
 
 
 @dataclass(frozen=True)

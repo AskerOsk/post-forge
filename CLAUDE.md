@@ -2,20 +2,18 @@
 
 ## Project overview
 
-PostForge — автоматизированная система, которая мониторит блоги Anthropic, OpenAI и Google/DeepMind, генерирует адаптированные посты с помощью Claude, и публикует их в Telegram-канал и LinkedIn. Проект построен на Claude Agent SDK (Python) и MCP-серверах.
+PostForge — автоматизированная система, которая мониторит блоги Anthropic, OpenAI и Google/DeepMind, генерирует адаптированные посты с помощью Claude, и публикует их в Telegram-канал и LinkedIn. Проект — асинхронный конвейер на Python: Claude вызывается через Anthropic SDK, публикация идёт напрямую через API платформ.
 
 ## Tech stack
 
 - **Language**: Python 3.12+
 - **Package manager**: uv (NOT pip, NOT poetry)
-- **Core framework**: Claude Agent SDK (`claude-agent-sdk`)
-- **AI model**: Claude Sonnet 4.6 для генерации постов (cost-effective), Claude Opus 4.6 для сложных задач
-- **MCP servers**:
-  - `@iqai/mcp-telegram` — публикация в Telegram
-  - `linkedin-mcpserver` — публикация в LinkedIn
-  - MCP Fetch — парсинг веб-страниц
+- **LLM client**: Anthropic Python SDK (`anthropic`)
+- **AI model**: Claude Sonnet 4.6 (`claude-sonnet-4-6`) для отбора статей и генерации постов
+- **Sources**: RSS (`feedparser`), при сбое — HTML (`beautifulsoup4`)
+- **Publishing**: Telegram Bot API и LinkedIn API через `httpx`
 - **Database**: SQLite (через `aiosqlite`) для дедупликации и истории
-- **Scheduler**: GitHub Actions (cron) для production, APScheduler для local dev
+- **Scheduler**: пока нет; `pipeline.yml` и `ci.yml` — шаблоны вне `.github/workflows/`
 - **Testing**: pytest + pytest-asyncio
 - **Linting**: ruff
 - **Type checking**: pyright
@@ -30,18 +28,19 @@ src/
 │   ├── anthropic.py
 │   ├── openai.py
 │   └── google.py
-├── generator/        # Генерация постов через Claude API
+├── generator/        # Отбор статей и генерация постов через Claude API
+│   ├── curator.py    # ArticleCurator: Article -> CurationDecision
 │   ├── prompts.py    # Системные промпты для каждой платформы
 │   ├── telegram.py   # TelegramFormatter: Article -> TelegramPost
 │   └── linkedin.py   # LinkedInFormatter: Article -> LinkedInPost
-├── publishers/       # MCP-интеграции для публикации
+├── publishers/       # Публикация через API платформ
 │   ├── base.py       # ABC: publish(post) -> PublishResult
-│   ├── telegram.py   # Через MCP Telegram server
-│   └── linkedin.py   # Через MCP LinkedIn server
+│   ├── telegram.py   # Telegram Bot API
+│   └── linkedin.py   # LinkedIn API
 ├── storage/          # Персистентность
 │   ├── models.py     # Dataclasses: Article, TelegramPost, LinkedInPost, PublishResult
 │   └── db.py         # SQLite: is_published(), mark_published(), get_history()
-├── agent.py          # Главный агент на Claude Agent SDK
+├── agent.py          # Оркестрация конвейера (asyncio)
 ├── config.py         # Pydantic Settings из .env
 └── main.py           # Entrypoint
 ```
@@ -98,29 +97,9 @@ ANTHROPIC_API_KEY=         # Claude API
 TELEGRAM_BOT_TOKEN=        # от @BotFather
 TELEGRAM_CHANNEL_ID=       # ID канала для публикации
 LINKEDIN_ACCESS_TOKEN=     # OAuth 2.0 token
-LINKEDIN_PERSON_ID=        # URN автора
+LINKEDIN_PERSON_ID=        # ID автора без префикса urn:li:person:
 DATABASE_URL=sqlite:///data/pipeline.db
 LOG_LEVEL=INFO
-```
-
-## MCP Server configuration
-
-```json
-{
-  "mcpServers": {
-    "telegram": {
-      "command": "npx",
-      "args": ["-y", "@iqai/mcp-telegram"],
-      "env": {
-        "TELEGRAM_BOT_TOKEN": "${TELEGRAM_BOT_TOKEN}"
-      }
-    },
-    "fetch": {
-      "command": "npx",
-      "args": ["-y", "@anthropic/mcp-fetch"]
-    }
-  }
-}
 ```
 
 ## Commands

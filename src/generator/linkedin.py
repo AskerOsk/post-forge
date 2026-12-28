@@ -12,7 +12,7 @@ from src.storage.models import Article, LinkedInPost
 logger = structlog.get_logger()
 
 MAX_RETRIES = 3
-MODEL = "claude-sonnet-4-6-20250514"
+MODEL = "claude-sonnet-4-6"
 
 
 class LinkedInFormatter:
